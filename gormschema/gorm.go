@@ -154,44 +154,48 @@ func (l *Loader) Load(models ...any) (string, error) {
 		}
 	}
 	var di gorm.Dialector
-	switch l.dialect {
-	case "sqlite":
-		rd, err := sql.Open("recordriver", "gorm")
-		if err != nil {
-			return "", err
+	if l.config.Dialector == nil {
+		switch l.dialect {
+		case "sqlite":
+			rd, err := sql.Open("recordriver", "gorm")
+			if err != nil {
+				return "", err
+			}
+			di = sqlite.Dialector{Conn: rd}
+			recordriver.SetResponse("gorm", "select sqlite_version()", &recordriver.Response{
+				Cols: []string{"sqlite_version()"},
+				Data: [][]driver.Value{{"3.30.1"}},
+			})
+		case "mysql":
+			di = mysql.New(mysql.Config{
+				DriverName: "recordriver",
+				DSN:        "gorm",
+			})
+			recordriver.SetResponse("gorm", "SELECT VERSION()", &recordriver.Response{
+				Cols: []string{"VERSION()"},
+				Data: [][]driver.Value{{"8.0.24"}},
+			})
+		case "postgres":
+			di = postgres.New(postgres.Config{
+				DriverName: "recordriver",
+				DSN:        "gorm",
+			})
+		case "sqlserver":
+			di = sqlserver.New(sqlserver.Config{
+				DriverName: "recordriver",
+				DSN:        "gorm",
+			})
+		case "spanner":
+			di = spannergorm.New(spannergorm.Config{
+				DriverName:                 "recordriver",
+				DisableAutoMigrateBatching: true,
+				DSN:                        "gorm",
+			})
+		default:
+			return "", fmt.Errorf("unsupported engine: %s", l.dialect)
 		}
-		di = sqlite.Dialector{Conn: rd}
-		recordriver.SetResponse("gorm", "select sqlite_version()", &recordriver.Response{
-			Cols: []string{"sqlite_version()"},
-			Data: [][]driver.Value{{"3.30.1"}},
-		})
-	case "mysql":
-		di = mysql.New(mysql.Config{
-			DriverName: "recordriver",
-			DSN:        "gorm",
-		})
-		recordriver.SetResponse("gorm", "SELECT VERSION()", &recordriver.Response{
-			Cols: []string{"VERSION()"},
-			Data: [][]driver.Value{{"8.0.24"}},
-		})
-	case "postgres":
-		di = postgres.New(postgres.Config{
-			DriverName: "recordriver",
-			DSN:        "gorm",
-		})
-	case "sqlserver":
-		di = sqlserver.New(sqlserver.Config{
-			DriverName: "recordriver",
-			DSN:        "gorm",
-		})
-	case "spanner":
-		di = spannergorm.New(spannergorm.Config{
-			DriverName:                 "recordriver",
-			DisableAutoMigrateBatching: true,
-			DSN:                        "gorm",
-		})
-	default:
-		return "", fmt.Errorf("unsupported engine: %s", l.dialect)
+	} else {
+		di = l.config.Dialector
 	}
 	cfg := *l.config
 	db, err := gorm.Open(di, &cfg)
